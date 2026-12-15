@@ -47,7 +47,8 @@ variable "monthly_budget_usd" {
 }
 
 resource "aws_sns_topic" "alarms" {
-  name = "${var.prefix}-alarms"
+  name              = "${var.prefix}-alarms"
+  kms_master_key_id = "alias/aws/sns" # encrypted at rest (Trivy AVD-AWS-0095)
 }
 
 resource "aws_sns_topic_subscription" "email" {
