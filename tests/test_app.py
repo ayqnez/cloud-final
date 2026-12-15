@@ -116,3 +116,26 @@ def test_secrets_from_files(tmp_path, monkeypatch):
     assert s.secret_key == GOOD_KEY
     assert s.db_url == "postgresql+psycopg://app_rw:p%40ss%2Fword@db:5432/campus"
     assert s.db_engine == "postgresql"
+
+
+def test_s3_style_storage_redirects_to_presigned_url(app_environment, monkeypatch):
+    class FakeS3:
+        def __init__(self, bucket):
+            self.bucket = bucket
+
+        def put(self, key, data, content_type):
+            pass
+
+        def check(self):
+            return True
+
+        def presigned_url(self, key, filename, expires=300):
+            return f"https://bucket.example/{key}?X-Amz-Expires={expires}"
+
+    monkeypatch.setattr("app.main.make_storage", lambda backend, bucket: FakeS3(bucket))
+    with TestClient(create_app()) as client:
+        item_id = client.post("/api/items", json={"title": "poster"}).json()["id"]
+        client.post(f"/api/items/{item_id}/attachment", files={"file": ("p.pdf", b"%PDF", "application/pdf")})
+        r = client.get(f"/api/items/{item_id}/attachment", follow_redirects=False)
+    assert r.status_code == 307
+    assert "X-Amz-Expires=300" in r.headers["location"]

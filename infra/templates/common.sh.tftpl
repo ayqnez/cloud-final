@@ -1,0 +1,48 @@
+# ---- common bootstrap (shared by k3s nodes and DB servers) ----
+export DEBIAN_FRONTEND=noninteractive
+REGION="${region}"
+PREFIX="${prefix}"
+PARAM_PATH="${param_path}"
+TOKEN=$(curl -sS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+INSTANCE_ID=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+# Wait for the NAT instance route before installing anything.
+for i in $(seq 60); do curl -sS -m 5 -o /dev/null https://aws.amazon.com && break; sleep 5; done
+
+apt-get update -y
+apt-get install -y curl unzip ca-certificates gnupg jq unattended-upgrades
+dpkg-reconfigure -f noninteractive unattended-upgrades
+
+if ! command -v aws >/dev/null; then
+  curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscli.zip
+  unzip -q -o /tmp/awscli.zip -d /tmp && /tmp/aws/install --update
+fi
+
+# Secrets are read with the instance profile and written to root-only files.
+install -d -m 0700 /etc/club/secrets
+get_secret() {
+  aws ssm get-parameter --region "$REGION" --with-decryption \
+    --name "$PARAM_PATH/$1" --query Parameter.Value --output text
+}
+put_secret_file() { # name owner
+  umask 077
+  get_secret "$1" > "/etc/club/secrets/$(basename "$1")"
+  chown "$2" "/etc/club/secrets/$(basename "$1")"
+  chmod 0400 "/etc/club/secrets/$(basename "$1")"
+}
+
+# Hardening: no password logins, no root login (there is no public SSH at all;
+# access is through SSM Session Manager, whose agent ships with Ubuntu).
+sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/; s/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+systemctl reload ssh || true
+systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+
+# CloudWatch agent: memory/disk metrics and log shipping.
+curl -fsSL -o /tmp/cwagent.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+dpkg -i -E /tmp/cwagent.deb
+cat > /opt/aws/amazon-cloudwatch-agent/etc/club.json <<'CWCONF'
+${cw_agent_config}
+CWCONF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/club.json
+# ---- end common bootstrap ----

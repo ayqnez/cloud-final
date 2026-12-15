@@ -1,0 +1,24 @@
+# Variant: HPA CPU target 70 %, minimum 2 pods. Steady traffic, fixed 3 nodes:
+# 6 pods x 100m request fit comfortably on three t3.small nodes.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: club-events
+  namespace: club-events
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: club-events
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120

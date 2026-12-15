@@ -1,0 +1,7 @@
+# Accepted findings, each explained in REPORT.md section 10.
+# AVD-AWS-0053: the ALB must be internet-facing (it is the only public entry).
+AVD-AWS-0053
+# AVD-AWS-0104: egress to 0.0.0.0/0 is needed via the NAT (packages, AWS APIs).
+AVD-AWS-0104
+# AVD-AWS-0107: ingress 0.0.0.0/0 on 80/443 is required on the public ALB only.
+AVD-AWS-0107

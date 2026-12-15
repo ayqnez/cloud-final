@@ -14,6 +14,7 @@ data/
 *.tfstate
 *.tfstate.*
 *.tfvars
+!infra/terraform.tfvars
 !*.tfvars.example
 # keys
 *.pem
