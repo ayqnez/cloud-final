@@ -39,8 +39,12 @@ S=/etc/club/secrets
 
 # Register the cluster: adopt an existing data directory (re-created VM with
 # the old volume) or create an empty one.
+# pg_createcluster cannot adopt a data directory whose config lived in /etc on
+# the old VM, so move it aside, register a fresh cluster and put it back.
 if [ ! -d "$PGCONF" ]; then
+  [ -f "$PGDATA/PG_VERSION" ] && mv "$PGDATA" "$PGDATA.adopt"
   pg_createcluster $PGVER main -d "$PGDATA" -- --auth-local=peer --auth-host=scram-sha-256 --data-checksums
+  if [ -d "$PGDATA.adopt" ]; then rm -rf "$PGDATA" && mv "$PGDATA.adopt" "$PGDATA"; fi
 fi
 
 cat > $PGCONF/conf.d/90-club.conf <<CONF

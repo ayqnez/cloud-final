@@ -17,3 +17,7 @@ password_require_symbol = false
 alert_cpu_pct           = 80
 alert_5xx_per_min       = 20
 backup_retention_days   = 7
+
+# Which DB node is primary. Set to "replica" after the failover drill of
+# 2026-12-15 (scripts/db-failover.sh promoted pg-2); pg-1 was rebuilt as replica.
+db_primary_node = "replica"
