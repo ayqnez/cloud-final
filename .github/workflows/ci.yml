@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
-      - name: Tests (includes password policy: min 14, symbol optional)
+      - name: "Tests (includes password policy: min 14, symbol optional)"
         run: pytest -q
 
   secrets-scan:
@@ -71,7 +71,7 @@ jobs:
       - run: terraform init -backend=false
       - run: terraform validate
       - name: IaC scan (Trivy config, fails on HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
           scan-ref: .
@@ -89,7 +89,7 @@ jobs:
       - name: Build
         run: docker build -t club-events:${{ github.sha }} .
       - name: Trivy image scan (fails on CRITICAL)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: club-events:${{ github.sha }}
           severity: CRITICAL
