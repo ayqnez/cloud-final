@@ -531,13 +531,55 @@ grading.
 
 ## 14. Reflection
 
-_To be written by the student in their own words: the hardest problem and how
-it was solved; what to do differently or next; sources and tools used,
-including AI assistants and how they were used._
+**The hardest problem.** The hardest part was the self-hosted database, and
+the main lesson was that "configured" does not mean "working". Two examples.
+First, the replica never cloned from the primary: Ubuntu's PostgreSQL package
+runs `pg_createcluster` on install, so the data directory already existed and
+my bootstrap script skipped `pg_basebackup`. Everything looked healthy until I
+checked `pg_stat_replication` and saw no replica. I fixed the script to detect
+a fresh, empty cluster and replace it with a base backup, and later added an
+alarm for "no streaming replica" so this can never be silent again. Second,
+the password policy: I enabled the stock `passwordcheck` module and assumed it
+enforced my 14-character minimum, but the drill showed it accepted 13
+characters because it has no length setting in PostgreSQL 17. I switched to
+the `credcheck` extension and added the same rule to the app and to a CI test,
+which later blocked a pull request that lowered the minimum to 8. Both bugs
+were found only because I ran drills instead of trusting the configuration,
+and the failover drill found a third one (a rebuilt VM could not adopt its old
+data directory).
 
-Candidate topics from the build log: the replica that never cloned because
-`pg_createcluster` had already initialized the data directory; the password
-policy that looked enforced but was not until the drill tested it; Learner
-Lab denying the S3 Object Lock read, DLM and IAM; CRLF line endings breaking
-user data; a CI workflow that was silently invalid YAML and scripts that lost
-their executable bit on Windows.
+A second group of problems came from the environment rather than the design.
+Learner Lab denies IAM role creation, DLM and some S3 calls, so I had to keep
+the design but change the mechanism (ADR-005). Working from Windows added two
+quiet failures: CRLF line endings broke user data, and scripts committed
+without the executable bit made the first CI deploy fail. The CI workflow was
+also invalid YAML for a while because of an unquoted colon in a step name, and
+GitHub only showed that the workflow did not run, not why.
+
+**What I would do differently.** I would run the drills from the first day,
+not after the build, because each drill found a real bug. I would automate
+database failover (for example with Patroni) or, for a real product, use RDS
+Multi-AZ: the comparison in §7 showed how much work self-hosting adds. With a
+regular AWS account I would use GitHub OIDC instead of stored keys, the
+least-privilege roles in `docs/iam/`, IRSA for pods and a remote Terraform
+state with locking. To stay within the USD 40 budget I would run the platform
+on a schedule and keep the rebuild fast, which the 7-minute rebuild shows is
+realistic.
+
+**Sources and tools.** AWS documentation (VPC, ALB, EC2, S3, SSM, CloudWatch,
+Well-Architected Framework), the Terraform AWS provider documentation, k3s and
+Kubernetes documentation, PostgreSQL 17 documentation and the `credcheck`
+README, the course materials and the report template. Tools: Terraform, AWS
+CLI, Docker, kubectl, `hey` for load tests, GitHub Actions, gitleaks, Trivy and
+Mermaid for the diagram.
+
+**AI assistants.** I used Claude Code (Anthropic) as an AI pair programmer
+throughout the project. It drafted large parts of the Terraform modules,
+shell scripts, Kubernetes manifests and CI workflow, ran commands in my
+terminal and lab account with my approval, helped debug the failures above,
+and drafted this report from the evidence files. I chose the design within my
+variant, approved every change and every action against AWS and GitHub,
+reviewed the code and the results, and checked the report against the
+evidence. Every number in the report comes from a command that was actually
+run and is saved in `docs/evidence/`. I can explain and defend each decision
+in the ADRs.
