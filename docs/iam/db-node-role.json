@@ -1,0 +1,97 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SessionManagerAndRunCommand",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel",
+        "ec2messages:AcknowledgeMessage",
+        "ec2messages:DeleteMessage",
+        "ec2messages:FailMessage",
+        "ec2messages:GetEndpoint",
+        "ec2messages:GetMessages",
+        "ec2messages:SendReply"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadOnlyDatabaseSecrets",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:975050036119:parameter/ci-ayan-kassen-6280/db/*"
+    },
+    {
+      "Sid": "DecryptSecureStringOnlyThroughSsm",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:us-east-1:975050036119:alias/aws/ssm",
+      "Condition": { "StringEquals": { "kms:ViaService": "ssm.us-east-1.amazonaws.com" } }
+    },
+    {
+      "Sid": "WriteAndReadLogicalBackups",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::ci-ayan-kassen-6280-data-975050036119/backups/*"
+    },
+    {
+      "Sid": "ListBackupsForRestore",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::ci-ayan-kassen-6280-data-975050036119",
+      "Condition": { "StringLike": { "s3:prefix": "backups/*" } }
+    },
+    {
+      "Sid": "UseTheBucketKey",
+      "Effect": "Allow",
+      "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "kms:ViaService": "s3.us-east-1.amazonaws.com" } }
+    },
+    {
+      "Sid": "SnapshotOwnDataVolumeOnly",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateSnapshot", "ec2:CreateTags"],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:975050036119:volume/*",
+        "arn:aws:ec2:us-east-1::snapshot/*"
+      ],
+      "Condition": { "StringEquals": { "aws:ResourceTag/Project": "ci-ayan-kassen-6280" } }
+    },
+    {
+      "Sid": "PruneOwnSnapshotsOlderThanRetention",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteSnapshot",
+      "Resource": "arn:aws:ec2:us-east-1::snapshot/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/Project": "ci-ayan-kassen-6280" } }
+    },
+    {
+      "Sid": "DescribeIsReadOnlyAndAccountWide",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeSnapshots", "ec2:DescribeVolumes"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ShipLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
+      "Resource": [
+        "arn:aws:logs:us-east-1:975050036119:log-group:/ci-ayan-kassen-6280/postgres:*",
+        "arn:aws:logs:us-east-1:975050036119:log-group:/ci-ayan-kassen-6280/bootstrap:*"
+      ]
+    },
+    {
+      "Sid": "MetricsInOurNamespacesOnly",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "cloudwatch:namespace": ["ci-ayan-kassen-6280/Hosts", "ci-ayan-kassen-6280/Postgres"] }
+      }
+    }
+  ]
+}
