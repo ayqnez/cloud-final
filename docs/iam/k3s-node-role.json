@@ -1,0 +1,88 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SessionManagerAndRunCommand",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel",
+        "ec2messages:AcknowledgeMessage",
+        "ec2messages:DeleteMessage",
+        "ec2messages:FailMessage",
+        "ec2messages:GetEndpoint",
+        "ec2messages:GetMessages",
+        "ec2messages:SendReply"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadOnlyTheSecretsTheClusterNeeds",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": [
+        "arn:aws:ssm:us-east-1:975050036119:parameter/ci-ayan-kassen-6280/k3s/token",
+        "arn:aws:ssm:us-east-1:975050036119:parameter/ci-ayan-kassen-6280/app/secret_key",
+        "arn:aws:ssm:us-east-1:975050036119:parameter/ci-ayan-kassen-6280/db/app_rw_password"
+      ]
+    },
+    {
+      "Sid": "DecryptSecureStringWithTheDefaultKeyOnlyThroughSsm",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:us-east-1:975050036119:alias/aws/ssm",
+      "Condition": { "StringEquals": { "kms:ViaService": "ssm.us-east-1.amazonaws.com" } }
+    },
+    {
+      "Sid": "PullOnlyTheAppImage",
+      "Effect": "Allow",
+      "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
+      "Resource": "arn:aws:ecr:us-east-1:975050036119:repository/ci-ayan-kassen-6280/club-events"
+    },
+    {
+      "Sid": "EcrLoginTokenIsAccountWide",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AttachmentsAndDeployBundles",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::ci-ayan-kassen-6280-data-975050036119/items/*"
+    },
+    {
+      "Sid": "ReadDeployBundles",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::ci-ayan-kassen-6280-data-975050036119/deploy/*"
+    },
+    {
+      "Sid": "UseTheBucketKey",
+      "Effect": "Allow",
+      "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "kms:ViaService": "s3.us-east-1.amazonaws.com" } }
+    },
+    {
+      "Sid": "ShipLogsAndHostMetrics",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
+      "Resource": [
+        "arn:aws:logs:us-east-1:975050036119:log-group:/ci-ayan-kassen-6280/app:*",
+        "arn:aws:logs:us-east-1:975050036119:log-group:/ci-ayan-kassen-6280/ingress:*",
+        "arn:aws:logs:us-east-1:975050036119:log-group:/ci-ayan-kassen-6280/bootstrap:*"
+      ]
+    },
+    {
+      "Sid": "HostMetricsInOurNamespaceOnly",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "cloudwatch:namespace": "ci-ayan-kassen-6280/Hosts" } }
+    }
+  ]
+}

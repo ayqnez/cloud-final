@@ -1,0 +1,29 @@
+# Teardown proof, 2026-12-15 UTC
+# terraform destroy of the whole stack; every check below queries the live AWS account (us-east-1) afterwards.
+#
+# teardown destroy start 17:40:03
+# destroy rc=0 end 17:44:14 took 251s
+# Destroy complete! Resources: 98 destroyed.
+#
+# Kept on purpose: the S3 bucket created by scripts/bootstrap.sh (backups, attachments, deploy bundles, ~74 KB).
+# It lets the stack be rebuilt with its data for the demo/defense (docs/evidence/rebuild-from-scratch.txt).
+# Final teardown after grading: scripts/teardown.sh (destroy + empty all object versions + delete the bucket).
+# No EBS snapshots exist: the daily 03:00 snapshot cron never ran during the stack's lifetime.
+
+== 2026-12-15T17:44:25Z leftovers check after terraform destroy
+-- EC2 instances tagged Project=ci-ayan-kassen-6280 (pending/running/stopping/stopped):
+-- VPCs with CIDR 10.202.0.0/16:
+-- Load balancers named ci-ayan-kassen-6280*:
+-- EBS volumes tagged with the prefix:
+-- Elastic IPs tagged with the prefix:
+-- ECR repositories:
+-- CloudWatch alarms and dashboards:
+0
+0
+-- SSM parameters under /ci-ayan-kassen-6280:
+0
+-- EBS snapshots made by pg-snapshot.sh (kept on purpose? listed):
+-- S3 bucket (created by scripts/bootstrap.sh, kept on purpose):
+2026-12-15 14:20:16 ci-ayan-kassen-6280-data-975050036119
+Total Objects: 29
+   Total Size: 74084

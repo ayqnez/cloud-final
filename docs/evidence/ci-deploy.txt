@@ -1,0 +1,25 @@
+# First CI deploy to k3s, 2026-12-15 UTC
+# GitHub Actions run #11 (push to main, commit 6cb6297): https://github.com/ayqnez/cloud-final/actions/runs/49597590274
+# Status: Success, total 2m25s
+#   secrets-scan 8s | test 18s | terraform 32s | image 1m7s (build, Trivy, push to ECR) | deploy 53s (SSM + rollout) | rollback skipped
+#
+# Run #10 (commit 51bc020) failed at the deploy step: scripts/*.sh were committed from Windows as 100644,
+# so scripts/ssm-run.sh could not execute. Image push and manifest upload had succeeded; the cluster was untouched.
+# Fixed in 6cb6297 (mode 100755).
+
+== SSM command sent by CI
+2026-12-15T17:06:12Z  Success  "club-events 6cb6297"  on the k3s server
+
+== After the deploy
+/info: {"version":"6cb62971d65a","git_sha":"6cb62971d65a03587cda2d0c7b1664340ccab3cf","db_engine":"postgresql","storage_backend":"s3"}
+image: 975050036119.dkr.ecr.us-east-1.amazonaws.com/ci-ayan-kassen-6280/club-events:6cb62971d65a03587cda2d0c7b1664340ccab3cf
+pods:  2/2 Running (node-1 us-east-1a, node-2 us-east-1b)
+rollout history: 3 fa47fa7 -> 4 6cb6297
+
+== ALB during 17:04-17:14 (CloudWatch, per minute)
+HTTPCode_Target_5XX_Count: none
+HTTPCode_ELB_5XX_Count:    none
+TargetResponseTime max:    0.12 s
+# A laptop client (one GET every 0.5 s, 10 s timeout) saw 356 x 200 and 10 timeouts at 17:07-17:08 and 17:11-17:12,
+# after the rollout had finished; ALB request counts drop in those minutes, so the requests never reached AWS
+# (local network), and the server returned no errors.

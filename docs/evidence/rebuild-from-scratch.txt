@@ -1,0 +1,43 @@
+# Full destroy and rebuild from code, 2026-12-15 UTC
+# terraform destroy of the whole stack, then terraform apply from an empty state, then the app deployed with the
+# same script CI uses (scripts/ssm-run.sh --deploy) and the database restored from the newest 15-minute pg_dump in S3.
+# The S3 bucket is created by scripts/bootstrap.sh (outside Terraform, see ADR-005), so backups and attachments
+# survive a destroy; ECR is destroyed with its images (force_delete), so the image was rebuilt and pushed again.
+#
+# Timeline (UTC)
+#   17:17:12  last pg_dump before the destroy (49 rows in items)
+#   17:17:33  terraform destroy starts
+#   17:23:20  destroy complete: 98 resources, 347 s
+#   17:23:35  terraform apply starts from an empty state
+#   17:26:50  apply complete in one pass: 98 resources, 195 s
+#   17:27:41  image pushed to the new ECR repository
+#   17:28:01  k3s: 3 nodes Ready
+#   17:28:09  PostgreSQL primary ready (pg-2, db_primary_node = "replica")
+#   17:29:37  PostgreSQL replica ready, streaming
+#   17:30:12  app deployed (2/2 pods Running)
+#   17:30:28  database restored from s3://.../backups/club_events/20261215T171712Z.dump in 0.1 s, 49 rows
+#   17:33:39  all 12 alarms OK, 3/3 ALB targets healthy
+#
+# Rebuild from nothing to serving restored data: 17:23:35 -> 17:30:28 = 6 min 53 s (RTO target 1 h).
+# Data loss: none of the rows in the 17:17 dump; anything written after the last dump would be lost (RPO 15 min).
+# Expected alarms on a fresh build: pg-no-streaming-replica (no metric while the VMs bootstrap, missing data is
+# breaching) and unhealthy-targets (instances registered before the app was deployed); both returned to OK.
+
+== Restore on the new primary
+before: 0
+restored backups/club_events/20261215T171712Z.dump in 0.1 s
+after:  49
+1|Board Game Night
+4|failover-write-1
+5|failover-write-2
+
+== 17:30:36 checks through the new ALB
+http://  -> 301 https://ci-ayan-kassen-6280-alb-91682196.us-east-1.elb.amazonaws.com:443/
+{"ready":true,"checks":{"db":true,"storage":true}}
+{"app":"Club events","owner":"Ayan Kassen","version":"6cb62971d65a","git_sha":"6cb62971d65a03587cda2d0c7b1664340ccab3cf","hostname":"club-events-5d455854b-5nlqd","db_engine":"postgresql","storage_backend":"s3","analytics":false}
+items via API: 20
+attachment of event 1 -> 307 Location: https://ci-ayan-kassen-6280-data-975050036119.s3.amazonaws.com/items/1/fa28bebde7054fbaaa98dfd17add19a9?response-content-disposition=attachment%3B%20filename%3D%22agenda.txt%22&X-Amz-Algorit
+attachment download (follow redirect) -> 200 33 bytes
+items via API (limit=100): 49
+replication on the new primary: 10.202.20.117|streaming
+alarms: 12 OK
