@@ -59,3 +59,4 @@ ci-ayan-kassen-6280-unhealthy-targets	2026-12-15T16:24:59.329000+00:00	Alarm upd
 ci-ayan-kassen-6280-unhealthy-targets	2026-12-15T16:22:59.329000+00:00	Alarm updated from OK to ALARM
 ci-ayan-kassen-6280-5xx-per-minute	2026-12-15T16:24:40.522000+00:00	Alarm updated from ALARM to OK
 ci-ayan-kassen-6280-5xx-per-minute	2026-12-15T16:22:40.521000+00:00	Alarm updated from OK to ALARM
+ci-ayan-kassen-6280-pg-no-streaming-replica	2026-12-15T16:31:43.089000+00:00	Alarm updated from ALARM to OK (replica pg-1 streaming again)
