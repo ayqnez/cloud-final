@@ -10,13 +10,13 @@
 
 | | |
 |---|---|
-| Student | Ayan Kassen, student ID: _to fill_ |
-| Course / stream | CSS4005 · stream: _to fill_ |
+| Student | Ayan Kassen, student ID: s23067359 |
+| Course / stream | CSS4005 · stream: CSS4005-ENG-2 |
 | Track | AWS Learner Lab |
 | Region / zones | `us-east-1`, zones `us-east-1a`, `us-east-1b` |
 | Repository | https://github.com/ayqnez/cloud-final (public) |
 | Demo video (if torn down) | _Pending: recorded in the next lab session_ |
-| Submission date | _to fill_ |
+| Submission date | 18 December 2026 (final exam day) |
 
 ## 1. Variant applied
 
