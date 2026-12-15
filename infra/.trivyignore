@@ -5,3 +5,6 @@ AVD-AWS-0053
 AVD-AWS-0104
 # AVD-AWS-0107: ingress 0.0.0.0/0 on 80/443 is required on the public ALB only.
 AVD-AWS-0107
+# AVD-AWS-0136: the alarm topic uses the AWS-managed key aws/sns, not a customer
+# managed key (USD 1/month each, and Learner Lab sessions would orphan them).
+AVD-AWS-0136
