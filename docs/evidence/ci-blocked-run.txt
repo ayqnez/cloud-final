@@ -17,3 +17,4 @@ FAILED tests/test_app.py::test_club_password_policy - assert 8 == 14
 1 failed, 11 passed
 
 # Result: the weaker policy never reached the image, the registry or the cluster.
+# Screenshot of the PR checks: docs/evidence/screenshots/09-ci-blocked-pr.png
