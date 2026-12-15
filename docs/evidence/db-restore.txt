@@ -1,0 +1,17 @@
+# 2026-12-15T15:53:21Z logical backup restore drill on the primary
+latest backup: backups/club_events/20261215T154502Z.dump (taken 2026-12-15 15:45:02 UTC)
+--- restored rows:
+ id |      title       | attachment_name |         created_at         
+----+------------------+-----------------+----------------------------
+  1 | Board Game Night | agenda.txt      | 2026-12-15 15:29:05.614039
+(1 row)
+
+--- production rows for comparison:
+ id |      title       | attachment_name |         created_at         
+----+------------------+-----------------+----------------------------
+  1 | Board Game Night | agenda.txt      | 2026-12-15 15:29:05.614039
+(1 row)
+
+--- restore time (download + create + pg_restore): 2.4 s; RTO target 3600 s
+	
+[Success]

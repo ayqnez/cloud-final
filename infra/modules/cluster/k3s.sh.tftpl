@@ -1,0 +1,79 @@
+#!/bin/bash
+# k3s node. kind = server | agent. Variant: k3s-fixed-3-nodes over two zones.
+set -euo pipefail
+exec > >(tee -a /var/log/club-bootstrap.log) 2>&1
+
+${common}
+
+KIND="${kind}"
+ZONE="${zone}"
+put_secret_file k3s/token root
+K3S_TOKEN=$(cat /etc/club/secrets/token)
+
+# Kubelet pulls from ECR with the instance profile (no stored registry password).
+install -d /var/lib/rancher/credentialprovider/bin
+curl -fsSL -o /var/lib/rancher/credentialprovider/bin/ecr-credential-provider \
+  https://artifacts.k8s.io/binaries/cloud-provider-aws/${ecr_provider_version}/linux/amd64/ecr-credential-provider-linux-amd64
+chmod 0755 /var/lib/rancher/credentialprovider/bin/ecr-credential-provider
+cat > /var/lib/rancher/credentialprovider/config.yaml <<'YAML'
+apiVersion: kubelet.config.k8s.io/v1
+kind: CredentialProviderConfig
+providers:
+  - name: ecr-credential-provider
+    matchImages: ["*.dkr.ecr.*.amazonaws.com"]
+    defaultCacheDuration: "12h"
+    apiVersion: credentialprovider.kubelet.k8s.io/v1
+YAML
+
+COMMON_ARGS="--node-name ${node_name} --node-label topology.kubernetes.io/zone=$ZONE --node-label topology.kubernetes.io/region=$REGION"
+
+if [ "$KIND" = "server" ]; then
+  install -d /var/lib/rancher/k3s/server/manifests
+  # Traefik is the Ingress controller, exposed as NodePort ${node_port} to the ALB.
+  cat > /var/lib/rancher/k3s/server/manifests/traefik-config.yaml <<'YAML'
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      replicas: 2
+    service:
+      type: NodePort
+    ports:
+      web:
+        nodePort: ${node_port}
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: traefik
+YAML
+  curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_TOKEN="$K3S_TOKEN" sh -s - server \
+    $COMMON_ARGS --disable servicelb --secrets-encryption --write-kubeconfig-mode 0600
+
+  # Cluster settings for the deploy script (no secrets here).
+  cat > /etc/club/cluster.env <<ENV
+APP_NAME=${app_name}
+APP_OWNER=${app_owner}
+DB_URL=postgresql+psycopg://app_rw:\$${DB_PASSWORD}@${db_host}:5432/club_events?sslmode=require
+STORAGE_BACKEND=s3
+BUCKET=${bucket}
+AWS_DEFAULT_REGION=$REGION
+LOG_LEVEL=INFO
+LOG_FORMAT=json
+PASSWORD_MIN_LENGTH=${password_min_length}
+PASSWORD_REQUIRE_SYMBOL=${password_require_symbol}
+ENV
+  echo "$PARAM_PATH" > /etc/club/param_path
+else
+  until curl -sk -m 5 https://${server_ip}:6443/ping; do sleep 10; done
+  curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_URL="https://${server_ip}:6443" K3S_TOKEN="$K3S_TOKEN" sh -s - agent \
+    $COMMON_ARGS
+fi
+
+echo "k3s $KIND ready"

@@ -14,7 +14,11 @@ data/
 *.tfstate
 *.tfstate.*
 *.tfvars
+!infra/terraform.tfvars
 !*.tfvars.example
 # keys
 *.pem
 *.key
+# Terraform plan files contain generated secrets
+*.tfplan
+tfplan

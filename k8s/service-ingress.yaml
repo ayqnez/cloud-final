@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: club-events
+  namespace: club-events
+spec:
+  selector:
+    app.kubernetes.io/name: club-events
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Traefik (k3s built-in) serves this Ingress on NodePort 30080; the AWS ALB
+# terminates TLS and forwards to that port on all three nodes.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: club-events
+  namespace: club-events
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: club-events
+                port:
+                  name: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: club-events
+  namespace: club-events
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: club-events

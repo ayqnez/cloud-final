@@ -1,0 +1,62 @@
+# PostgreSQL failover drill 2026-12-15 UTC
+# Client writes one event per second through the ALB (POST /api/items). Primary pg-1 (us-east-1a) is hard-stopped;
+# after 60 s of simulated detection the operator runs scripts/db-failover.sh (fence, promote pg-2, repoint DNS, restart pods).
+== 16:18:38 primary i-07397e03e5e9e6ac7 hard-stopped (simulated crash)
+stopping
+== 16:19:41 operator starts scripts/db-failover.sh
+16:19:48 old primary i-07397e03e5e9e6ac7 (10.202.20.65) -> promote i-0beddc9a90cc935ac (10.202.21.60)
+16:19:50 old primary already stopped
+t
+f
+
+16:19:54 promoted i-0beddc9a90cc935ac
+16:19:55 db-primary.ci-ayan-kassen-6280.internal -> 10.202.21.60
+deployment.apps/club-events restarted
+Waiting for deployment "club-events" rollout to finish: 0 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "club-events" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "club-events" rollout to finish: 1 old replicas are pending termination...
+deployment "club-events" successfully rolled out
+
+16:21:37 app restarted against the new primary
+== writes (time seq http):
+      1 000
+     48 201
+      4 500
+     65 503
+last acknowledged write before the crash: 16:18:37 11 201
+first failed write:                       16:18:42 14 500
+first acknowledged write after failover:  16:21:01 84 201
+== every acknowledged write present on the new primary?
+acknowledged=48 missing=0 []
+
+# Result
+# - write outage 16:18:42 -> 16:21:01 = 139 s including 60 s detection; RTO target 3600 s
+# - promotion + DNS 14 s after the script started; pod restart about 66 s more
+# - data loss: 0 of 48 acknowledged writes missing (async replica was caught up); RPO target 15 min
+
+# Rebuild of pg-1 as the new replica: db_primary_node = "replica" in terraform.tfvars, then
+#   terraform apply -replace='module.database.aws_instance.pg["primary"]'
+# (first attempt exposed that pg_createcluster cannot adopt the old data directory; fixed in postgres.sh.tftpl)
+-[ RECORD 1 ]-------------
+client_addr | 10.202.20.25
+state       | streaming
+sync_state  | async
+replay_lag  | 
+
+	
+[Success]
+db-primary.ci-ayan-kassen-6280.internal.	10.202.21.60
+db-replica.ci-ayan-kassen-6280.internal.	10.202.20.25
+
+# Alarm history during the drill
+ci-ayan-kassen-6280-pg-no-streaming-replica	2026-12-15T16:23:43.087000+00:00	Alarm updated from OK to ALARM
+ci-ayan-kassen-6280-unhealthy-targets	2026-12-15T16:24:59.329000+00:00	Alarm updated from ALARM to OK
+ci-ayan-kassen-6280-unhealthy-targets	2026-12-15T16:22:59.329000+00:00	Alarm updated from OK to ALARM
+ci-ayan-kassen-6280-5xx-per-minute	2026-12-15T16:24:40.522000+00:00	Alarm updated from ALARM to OK
+ci-ayan-kassen-6280-5xx-per-minute	2026-12-15T16:22:40.521000+00:00	Alarm updated from OK to ALARM
+ci-ayan-kassen-6280-pg-no-streaming-replica	2026-12-15T16:31:43.089000+00:00	Alarm updated from ALARM to OK (replica pg-1 streaming again)

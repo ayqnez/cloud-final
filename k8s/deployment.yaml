@@ -1,0 +1,114 @@
+# Club events API. __IMAGE__ is replaced by the deploy script with the ECR
+# image tagged by git SHA. Config comes from the club-config ConfigMap and
+# secrets from club-secrets, both created at deploy time (see
+# infra/modules/cluster/deploy.sh).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: club-events
+  namespace: club-events
+  labels:
+    app.kubernetes.io/name: club-events
+    project: ci-ayan-kassen-6280
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: club-events
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      annotations:
+        club/config-hash: "__CONFIG_HASH__"
+      labels:
+        app.kubernetes.io/name: club-events
+        project: ci-ayan-kassen-6280
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: club-events
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: club-events
+      containers:
+        - name: app
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: club-config
+          env:
+            - name: SECRET_KEY_FILE
+              value: /run/secrets/club/SECRET_KEY
+            - name: DB_PASSWORD_FILE
+              value: /run/secrets/club/DB_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 160Mi
+            limits:
+              cpu: 500m
+              memory: 320Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Let the ALB and Traefik stop sending traffic before shutdown,
+              # so rolling updates finish with zero failed requests.
+              exec:
+                command: ["sleep", "5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/club
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: secrets
+          secret:
+            secretName: club-secrets
+            # root:10001 0440 inside the pod (fsGroup); readable only by the app.
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

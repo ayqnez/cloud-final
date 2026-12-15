@@ -1,14 +1,35 @@
-# Starting point only: lint + tests. Extending it (build, security scans,
-# push to a registry, deploy, rollback) is part of your project.
+# CI/CD for Club events (CSS4005, variant ci-ayan-kassen-6280).
+#
+# Every push and PR: lint + tests, gitleaks on full history, Terraform
+# fmt/validate + IaC scan, image build + Trivy scan (fails on CRITICAL).
+# Push to main (when AWS deploys are enabled): push the image to ECR with an
+# immutable git-SHA tag, then deploy to k3s through SSM Run Command. The
+# deploy fails (and rolls back) if the new pods never become ready.
+#
+# Learner Lab cannot create an OIDC provider or IAM role, so CI uses the
+# lab's temporary credentials stored as repository secrets AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN (they expire with the lab
+# session and are refreshed before each deploy). Set the repository variable
+# DEPLOY_ENABLED=true to turn the deploy jobs on.
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: "Roll back the last deployment instead of deploying"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  AWS_REGION: us-east-1
+  PREFIX: ci-ayan-kassen-6280
 
 jobs:
   test:
@@ -22,4 +43,100 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
-      - run: pytest -q
+      - name: Tests (includes password policy: min 14, symbol optional)
+        run: pytest -q
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 \
+            git /repo --redact --exit-code 1 --verbose
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - name: IaC scan (Trivy config, fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          trivyignores: infra/.trivyignore
+
+  image:
+    needs: [test]
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t club-events:${{ github.sha }} .
+      - name: Trivy image scan (fails on CRITICAL)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: club-events:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push to ECR (main only)
+        id: meta
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          IMAGE="$REGISTRY/$PREFIX/club-events:${{ github.sha }}"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          docker tag club-events:${{ github.sha }} "$IMAGE"
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [image, secrets-scan, terraform]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload manifests
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          aws s3 cp --recursive k8s/ "s3://$PREFIX-data-$ACCOUNT/deploy/${{ github.sha }}/"
+          aws s3 cp scripts/club-deploy.sh "s3://$PREFIX-data-$ACCOUNT/deploy/${{ github.sha }}/club-deploy.sh"
+      - name: Deploy through SSM (fails if readiness never passes)
+        run: scripts/ssm-run.sh --deploy "${{ needs.image.outputs.image }}" "${{ github.sha }}"
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ssm-run.sh "/usr/local/bin/club-deploy.sh --rollback"

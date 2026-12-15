@@ -1,0 +1,33 @@
+# Self-healing drill 2026-12-15 UTC: delete an app pod, then replace node-3 with terraform apply -replace
+# Client: one GET /api/items through the ALB every ~0.5 s (000 = 5 s client timeout).
+== 16:14:00 pods before
+club-events-c5fb4bddd-bwq7b   1/1   Running   0     4m11s   10.42.0.12   ci-ayan-kassen-6280-node-1   <none>   <none>
+club-events-c5fb4bddd-rgg4h   1/1   Running   0     33m     10.42.0.10   ci-ayan-kassen-6280-node-1   <none>   <none>
+== 16:14:08 deleting one app pod
+deleted pod/club-events-c5fb4bddd-bwq7b
+pod "club-events-c5fb4bddd-bwq7b" deleted
+club-events-c5fb4bddd-rgg4h   1/1   Running   0     33m   10.42.0.10   ci-ayan-kassen-6280-node-1   <none>   <none>
+club-events-c5fb4bddd-wp2vh   1/1   Running   0     20s   10.42.1.7    ci-ayan-kassen-6280-node-3   <none>   <none>
+== 16:14:37 replacing node-3 with terraform apply -replace
+drained node-3
+node "ci-ayan-kassen-6280-node-3" deleted
+Apply complete! Resources: 2 added, 2 changed, 2 destroyed.
+== 16:16:21 terraform done in 85s, waiting for the new node to join
+== 16:17:25 node-3 Ready again, 149s after the replace started
+ci-ayan-kassen-6280-node-1   Ready   control-plane,master   52m   v1.32.13+k3s1   us-east-1a
+ci-ayan-kassen-6280-node-2   Ready   <none>                 49m   v1.32.13+k3s1   us-east-1b
+ci-ayan-kassen-6280-node-3   Ready   <none>                 16s   v1.32.13+k3s1   us-east-1b
+club-events-c5fb4bddd-g2k68   1/1   Running   0     2m48s   10.42.2.4    ci-ayan-kassen-6280-node-2   <none>   <none>
+club-events-c5fb4bddd-rgg4h   1/1   Running   0     36m     10.42.0.10   ci-ayan-kassen-6280-node-1   <none>   <none>
+{"node-1":"i-0ebe9d8e833de4786","node-2":"i-0ea5d21ac1102d3ed","node-3":"i-0d411e3d7eecba29b"}
+
+== HTTP codes during the whole drill:
+      3 000
+    144 200
+16:14:48 000
+16:14:54 000
+16:15:03 000
+
+# Pod deletion: replacement Running within 20 s, no failed requests.
+# Node replacement: 149 s from terraform apply to Ready. 3 timeouts at 16:14:48-16:15:03, after the node was
+# deleted from Kubernetes but while the ALB still targeted its NodePort. Lesson: deregister the target first.

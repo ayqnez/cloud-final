@@ -1,0 +1,167 @@
+#!/bin/bash
+# PostgreSQL 17 node. role = primary | replica (decided at first boot only;
+# a promoted replica stays primary, see scripts/db-failover.sh).
+set -euo pipefail
+exec > >(tee -a /var/log/club-bootstrap.log) 2>&1
+
+${common}
+
+ROLE="${role}"
+PRIMARY_HOST="${primary_host}"
+BUCKET="${bucket}"
+PGVER=17
+PGDATA=/var/lib/postgresql/$PGVER/main
+PGCONF=/etc/postgresql/$PGVER/main
+
+# ---- separate encrypted data disk mounted at /var/lib/postgresql ----
+DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_serial}
+for i in $(seq 90); do [ -e "$DEV" ] && break; sleep 5; done
+blkid "$DEV" || mkfs.ext4 -L pgdata "$DEV"
+mkdir -p /var/lib/postgresql
+grep -q 'LABEL=pgdata' /etc/fstab || echo 'LABEL=pgdata /var/lib/postgresql ext4 defaults,nofail 0 2' >> /etc/fstab
+mount -a
+
+# ---- PostgreSQL 17 from the PGDG repository, no automatic cluster ----
+install -d /usr/share/postgresql-common/pgdg
+curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
+  > /etc/apt/sources.list.d/pgdg.list
+apt_update
+apt-get install -y postgresql-common
+sed -i 's/^#\?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
+apt-get install -y postgresql-$PGVER postgresql-client-$PGVER postgresql-$PGVER-credcheck
+chown postgres:postgres /var/lib/postgresql
+
+for s in db/postgres_password db/admin_password db/app_rw_password db/app_ro_password db/replicator_password; do
+  put_secret_file "$s" postgres
+done
+S=/etc/club/secrets
+
+# Register the cluster: adopt an existing data directory (re-created VM with
+# the old volume) or create an empty one.
+# pg_createcluster cannot adopt a data directory whose config lived in /etc on
+# the old VM, so move it aside, register a fresh cluster and put it back.
+if [ ! -d "$PGCONF" ]; then
+  [ -f "$PGDATA/PG_VERSION" ] && mv "$PGDATA" "$PGDATA.adopt"
+  pg_createcluster $PGVER main -d "$PGDATA" -- --auth-local=peer --auth-host=scram-sha-256 --data-checksums
+  if [ -d "$PGDATA.adopt" ]; then rm -rf "$PGDATA" && mv "$PGDATA.adopt" "$PGDATA"; fi
+fi
+
+cat > $PGCONF/conf.d/90-club.conf <<CONF
+listen_addresses = '*'
+ssl = on
+password_encryption = 'scram-sha-256'
+# credcheck enforces the variant policy server-side (PostgreSQL 17's
+# passwordcheck has a fixed 8-character minimum).
+shared_preload_libraries = 'credcheck'
+credcheck.password_min_length = ${password_min_length}
+credcheck.password_min_special = ${password_require_symbol ? 1 : 0}
+credcheck.password_min_digit = 1
+credcheck.password_min_upper = 1
+credcheck.password_min_lower = 1
+credcheck.password_contain_username = on
+wal_level = replica
+max_wal_senders = 5
+wal_keep_size = '1GB'
+hot_standby = on
+max_connections = 100
+log_line_prefix = '%m [%p] %q%u@%d '
+log_connections = on
+log_min_duration_statement = 500
+CONF
+
+cat > $PGCONF/pg_hba.conf <<HBA
+local   all          postgres                     peer
+local   all          all                          peer
+%{ for c in app_cidrs ~}
+hostssl club_events  app_rw,app_ro,admin ${c}     scram-sha-256
+%{ endfor ~}
+%{ for c in db_cidrs ~}
+hostssl club_events  admin       ${c}             scram-sha-256
+hostssl replication  replicator  ${c}             scram-sha-256
+%{ endfor ~}
+HBA
+
+# The marker lives on the data volume: clone once, never again (a promoted
+# replica keeps its data when the VM is rebuilt).
+if [ "$ROLE" = "replica" ] && [ ! -f /var/lib/postgresql/.club-cloned ]; then
+  systemctl stop postgresql@$PGVER-main || true
+  until pg_isready -h "$PRIMARY_HOST" -p 5432; do sleep 10; done
+  # Wait until the primary has created the replicator role.
+  until PGPASSWORD=$(cat $S/replicator_password) psql "host=$PRIMARY_HOST user=replicator sslmode=require replication=true" -c 'IDENTIFY_SYSTEM' >/dev/null 2>&1; do sleep 10; done
+  rm -rf "$PGDATA" && install -d -o postgres -g postgres -m 0700 "$PGDATA"
+  sudo -u postgres env PGPASSWORD="$(cat $S/replicator_password)" PGSSLMODE=require \
+    pg_basebackup -h "$PRIMARY_HOST" -U replicator -D "$PGDATA" -R -X stream
+  touch /var/lib/postgresql/.club-cloned
+fi
+
+systemctl enable postgresql
+systemctl restart postgresql@$PGVER-main
+until pg_isready -h /var/run/postgresql; do sleep 2; done
+
+if [ "$ROLE" = "primary" ] && ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='app_rw'" | grep -q 1; then
+  cat > /etc/club/roles.sql <<'SQL'
+${roles_sql}
+SQL
+  sudo -u postgres psql -v ON_ERROR_STOP=1 \
+    -v admin_pw="$(cat $S/admin_password)" -v rw_pw="$(cat $S/app_rw_password)" \
+    -v ro_pw="$(cat $S/app_ro_password)" -v repl_pw="$(cat $S/replicator_password)" \
+    -f /etc/club/roles.sql
+  sudo -u postgres psql -c "ALTER ROLE postgres PASSWORD '$(cat $S/postgres_password)'"
+fi
+
+# ---- logical backups every 15 min (RPO), only on whichever node is primary ----
+cat > /usr/local/bin/pg-backup.sh <<'BK'
+#!/bin/bash
+set -euo pipefail
+[ "$(sudo -u postgres psql -tAc 'SELECT pg_is_in_recovery()')" = "f" ] || exit 0
+TS=$(date -u +%Y%m%dT%H%M%SZ)
+sudo -u postgres pg_dump -Fc club_events | \
+  aws s3 cp - "s3://__BUCKET__/backups/club_events/$TS.dump" --region __REGION__ --only-show-errors
+logger -t pg-backup "uploaded backups/club_events/$TS.dump"
+BK
+sed -i "s|__BUCKET__|$BUCKET|; s|__REGION__|$REGION|" /usr/local/bin/pg-backup.sh
+
+# ---- custom CloudWatch metrics every minute: lag, replicas, connections ----
+cat > /usr/local/bin/pg-metrics.sh <<'MT'
+#!/bin/bash
+set -euo pipefail
+q() { sudo -u postgres psql -tAc "$1"; }
+NS="__PREFIX__/Postgres"
+PUT() { aws cloudwatch put-metric-data --region __REGION__ --namespace "$NS" "$@"; }
+CONN=$(q "SELECT count(*) FROM pg_stat_activity WHERE datname='club_events'")
+PUT --metric-name Connections --dimensions Node=__NODE__ --value "$CONN"
+if [ "$(q 'SELECT pg_is_in_recovery()')" = "f" ]; then
+  LAG=$(q "SELECT coalesce(max(extract(epoch FROM replay_lag)),0) FROM pg_stat_replication")
+  REPL=$(q "SELECT count(*) FROM pg_stat_replication WHERE state='streaming'")
+  PUT --metric-name ReplicationLagSeconds --dimensions Cluster=__PREFIX__ --value "$LAG" --unit Seconds
+  PUT --metric-name StreamingReplicas --dimensions Cluster=__PREFIX__ --value "$REPL"
+fi
+MT
+sed -i "s|__PREFIX__|$PREFIX|g; s|__REGION__|$REGION|; s|__NODE__|${node_name}|" /usr/local/bin/pg-metrics.sh
+# ---- daily EBS snapshot of this node's data volume, kept ${retention_days} days ----
+cat > /usr/local/bin/pg-snapshot.sh <<'SN'
+#!/bin/bash
+set -euo pipefail
+VOL=__VOL__
+sudo -u postgres psql -qc 'CHECKPOINT' || true
+aws ec2 create-snapshot --region __REGION__ --volume-id "$VOL" --description "__PREFIX__ pgdata $(hostname) $(date -u +%FT%TZ)" \
+  --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Project,Value=__PREFIX__},{Key=Snapshot,Value=__PREFIX__-pgdata}]' \
+  --query SnapshotId --output text | logger -t pg-snapshot
+CUTOFF=$(date -u -d "-__DAYS__ days" +%Y-%m-%dT%H:%M:%S)
+for id in $(aws ec2 describe-snapshots --region __REGION__ --owner-ids self \
+    --filters Name=volume-id,Values="$VOL" Name=tag:Snapshot,Values=__PREFIX__-pgdata \
+    --query "Snapshots[?StartTime<'$CUTOFF'].SnapshotId" --output text); do
+  aws ec2 delete-snapshot --region __REGION__ --snapshot-id "$id" && logger -t pg-snapshot "deleted $id"
+done
+SN
+sed -i "s|__VOL__|${volume_id}|; s|__REGION__|$REGION|g; s|__PREFIX__|$PREFIX|g; s|__DAYS__|${retention_days}|" /usr/local/bin/pg-snapshot.sh
+chmod 0750 /usr/local/bin/pg-backup.sh /usr/local/bin/pg-metrics.sh /usr/local/bin/pg-snapshot.sh
+
+cat > /etc/cron.d/club-db <<'CRON'
+*/15 * * * * root /usr/local/bin/pg-backup.sh
+* * * * * root /usr/local/bin/pg-metrics.sh >/dev/null 2>&1
+0 3 * * * root /usr/local/bin/pg-snapshot.sh
+CRON
+
+echo "postgres $ROLE ready"
