@@ -1,0 +1,20 @@
+# 2026-12-15T16:05:55Z reachability checks
+--- from the public tier (NAT instance, 10.202.0.221)
+BLOCKED 10.202.20.65:5432
+BLOCKED 10.202.21.60:5432
+BLOCKED 10.202.10.166:30080
+--- public IPs on DB and k3s instances (expect none):
+	
+[Success]
+ci-ayan-kassen-6280-node-2	10.202.11.101	None
+ci-ayan-kassen-6280-pg-2	10.202.21.60	None
+ci-ayan-kassen-6280-node-3	10.202.11.20	None
+ci-ayan-kassen-6280-node-1	10.202.10.166	None
+ci-ayan-kassen-6280-pg-1	10.202.20.65	None
+ci-ayan-kassen-6280-nat	10.202.0.221	52.87.206.147
+--- from the internet (laptop): ALB 443 and DB private address
+ALB https -> 200
+BLOCKED 10.202.20.65:5432 (private address, not routable from the internet)
+--- security group rules that open any port to 0.0.0.0/0:
+sg-0681f8a7d232304c2	80	80	HTTP from the internet (redirected to HTTPS)
+sg-0681f8a7d232304c2	443	443	HTTPS from the internet
