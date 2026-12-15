@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | Student | Ayan Kassen, student ID: _to fill_ |
-| Course / stream | CSS4005 · stream: _to fill_ |
+| Course / stream | CSS4005 · stream: CSS4005-ENG-2 |
 | Track | AWS Learner Lab |
 | Region / zones | `us-east-1`, zones `us-east-1a`, `us-east-1b` |
 | Repository | https://github.com/ayqnez/cloud-final (public) |
