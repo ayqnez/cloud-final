@@ -73,8 +73,9 @@ variable "k3s_channel" {
 }
 
 variable "ecr_provider_version" {
-  type    = string
-  default = "v1.32.1"
+  description = "Newest ecr-credential-provider published on artifacts.k8s.io."
+  type        = string
+  default     = "v1.31.0"
 }
 
 data "aws_ssm_parameter" "ubuntu" {
@@ -130,7 +131,6 @@ locals {
     bucket                  = var.bucket_name
     password_min_length     = var.password_min_length
     password_require_symbol = var.password_require_symbol
-    deploy_script           = file("${path.module}/deploy.sh")
   }
 }
 

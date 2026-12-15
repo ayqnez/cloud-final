@@ -126,8 +126,9 @@ jobs:
         run: |
           ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
           aws s3 cp --recursive k8s/ "s3://$PREFIX-data-$ACCOUNT/deploy/${{ github.sha }}/"
+          aws s3 cp scripts/club-deploy.sh "s3://$PREFIX-data-$ACCOUNT/deploy/${{ github.sha }}/club-deploy.sh"
       - name: Deploy through SSM (fails if readiness never passes)
-        run: scripts/ssm-run.sh "/usr/local/bin/club-deploy.sh ${{ needs.image.outputs.image }} ${{ github.sha }}"
+        run: scripts/ssm-run.sh --deploy "${{ needs.image.outputs.image }}" "${{ github.sha }}"
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.rollback

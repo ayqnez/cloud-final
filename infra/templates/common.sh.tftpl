@@ -24,12 +24,12 @@ get_secret() {
   aws ssm get-parameter --region "$REGION" --with-decryption \
     --name "$PARAM_PATH/$1" --query Parameter.Value --output text
 }
-put_secret_file() { # name owner
+put_secret_file() ( # name owner; subshell keeps the umask local
   umask 077
   get_secret "$1" > "/etc/club/secrets/$(basename "$1")"
   chown "$2" "/etc/club/secrets/$(basename "$1")"
   chmod 0400 "/etc/club/secrets/$(basename "$1")"
-}
+)
 
 # Hardening: no password logins, no root login (there is no public SSH at all;
 # access is through SSM Session Manager, whose agent ships with Ubuntu).

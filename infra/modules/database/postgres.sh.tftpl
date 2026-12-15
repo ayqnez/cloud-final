@@ -71,13 +71,17 @@ hostssl replication  replicator  ${c}             scram-sha-256
 %{ endfor ~}
 HBA
 
-if [ "$ROLE" = "replica" ] && [ ! -f "$PGDATA/PG_VERSION" ]; then
+# The marker lives on the data volume: clone once, never again (a promoted
+# replica keeps its data when the VM is rebuilt).
+if [ "$ROLE" = "replica" ] && [ ! -f /var/lib/postgresql/.club-cloned ]; then
+  systemctl stop postgresql@$PGVER-main || true
   until pg_isready -h "$PRIMARY_HOST" -p 5432; do sleep 10; done
   # Wait until the primary has created the replicator role.
-  until PGPASSWORD=$(cat $S/replicator_password) psql "host=$PRIMARY_HOST dbname=postgres user=replicator sslmode=require replication=database" -c 'IDENTIFY_SYSTEM' >/dev/null 2>&1; do sleep 10; done
-  rm -rf "$PGDATA"
+  until PGPASSWORD=$(cat $S/replicator_password) psql "host=$PRIMARY_HOST user=replicator sslmode=require replication=true" -c 'IDENTIFY_SYSTEM' >/dev/null 2>&1; do sleep 10; done
+  rm -rf "$PGDATA" && install -d -o postgres -g postgres -m 0700 "$PGDATA"
   sudo -u postgres env PGPASSWORD="$(cat $S/replicator_password)" PGSSLMODE=require \
-    pg_basebackup -h "$PRIMARY_HOST" -U replicator -D "$PGDATA" -R -X stream -P
+    pg_basebackup -h "$PRIMARY_HOST" -U replicator -D "$PGDATA" -R -X stream
+  touch /var/lib/postgresql/.club-cloned
 fi
 
 systemctl enable postgresql

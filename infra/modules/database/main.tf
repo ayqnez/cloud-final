@@ -76,6 +76,12 @@ variable "backup_retention_days" {
   type = number
 }
 
+variable "db_primary_node" {
+  description = "Which node currently serves as primary: primary | replica."
+  type        = string
+  default     = "primary"
+}
+
 variable "use_dlm" {
   type    = bool
   default = false
@@ -214,11 +220,9 @@ resource "aws_route53_record" "primary" {
   name    = "db-primary.${local.dns_zone}"
   type    = "A"
   ttl     = 30
-  records = [aws_instance.pg["primary"].private_ip]
-  # The failover script repoints this record; Terraform must not undo it.
-  lifecycle {
-    ignore_changes = [records]
-  }
+  # After a failover drill set db_primary_node = "replica" so Terraform agrees
+  # with the record that scripts/db-failover.sh already changed.
+  records = [aws_instance.pg[var.db_primary_node].private_ip]
 }
 
 resource "aws_route53_record" "replica" {
@@ -226,10 +230,7 @@ resource "aws_route53_record" "replica" {
   name    = "db-replica.${local.dns_zone}"
   type    = "A"
   ttl     = 30
-  records = [aws_instance.pg["replica"].private_ip]
-  lifecycle {
-    ignore_changes = [records]
-  }
+  records = [aws_instance.pg[var.db_primary_node == "primary" ? "replica" : "primary"].private_ip]
 }
 
 # ---- daily snapshots of the data volumes, kept backup_retention_days ----

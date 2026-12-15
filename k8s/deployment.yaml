@@ -23,6 +23,8 @@ spec:
       maxSurge: 1
   template:
     metadata:
+      annotations:
+        club/config-hash: "__CONFIG_HASH__"
       labels:
         app.kubernetes.io/name: club-events
         project: ci-ayan-kassen-6280

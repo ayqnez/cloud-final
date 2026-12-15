@@ -70,10 +70,6 @@ PASSWORD_MIN_LENGTH=${password_min_length}
 PASSWORD_REQUIRE_SYMBOL=${password_require_symbol}
 ENV
   echo "$PARAM_PATH" > /etc/club/param_path
-  cat > /usr/local/bin/club-deploy.sh <<'DEPLOY'
-${deploy_script}
-DEPLOY
-  chmod 0750 /usr/local/bin/club-deploy.sh
 else
   until curl -sk -m 5 https://${server_ip}:6443/ping; do sleep 10; done
   curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_URL="https://${server_ip}:6443" K3S_TOKEN="$K3S_TOKEN" sh -s - agent \

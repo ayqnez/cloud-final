@@ -1,5 +1,7 @@
 #!/bin/bash
-# Runs on the k3s server through SSM Run Command from CI:
+# Runs on the k3s server through SSM Run Command (scripts/ssm-run.sh). It is
+# shipped in the deploy bundle s3://<bucket>/deploy/<sha>/ next to the
+# manifests, installed to /usr/local/bin and then run:
 #   club-deploy.sh <image> <git-sha>     deploy that image
 #   club-deploy.sh --rollback            undo the last rollout
 # Secrets are read from SSM Parameter Store at deploy time and become a
@@ -31,12 +33,15 @@ kubectl -n "$NS" create secret generic club-secrets \
   --from-literal=SECRET_KEY="$(get app/secret_key)" \
   --from-literal=DB_PASSWORD="$(get db/app_rw_password)" \
   --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$NS" create configmap club-config --from-env-file=/etc/club/cluster.env \
-  --from-literal=APP_VERSION="$SHA" --from-literal=GIT_SHA="$SHA" \
+{ cat /etc/club/cluster.env; echo "APP_VERSION=${SHA:0:12}"; echo "GIT_SHA=$SHA"; } > "$DIR/config.env"
+kubectl -n "$NS" create configmap club-config --from-env-file="$DIR/config.env" \
   --dry-run=client -o yaml | kubectl apply -f -
+# Pods read the ConfigMap only at start; the hash in the pod template rolls
+# them when the configuration changes.
+HASH=$(cat "$DIR/config.env" /dev/null | sha256sum | cut -c1-16)
 
 for f in "$DIR"/*.yaml; do
-  sed "s|__IMAGE__|$IMAGE|g" "$f" | kubectl apply -f -
+  sed "s|__IMAGE__|$IMAGE|g; s|__CONFIG_HASH__|$HASH|g" "$f" | kubectl apply -f -
 done
 kubectl -n "$NS" annotate deployment/club-events kubernetes.io/change-cause="deploy $SHA" --overwrite
 
