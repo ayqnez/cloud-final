@@ -1,0 +1,34 @@
+# 2026-12-15T15:45:43Z roles drill, run from a pod in the app tier
+client pod on node ci-ayan-kassen-6280-node-3 ip 10.42.1.4
+--- app_ro SELECT (allowed)
+1|Board Game Night
+--- app_ro INSERT (denied)
+ERROR:  permission denied for table items
+command terminated with exit code 1
+--- app_ro DELETE (denied)
+ERROR:  permission denied for table items
+command terminated with exit code 1
+--- app_rw INSERT + DELETE (allowed)
+3
+INSERT 0 1
+DELETE 1
+--- app_rw CREATE ROLE (denied)
+ERROR:  permission denied to create role
+DETAIL:  Only roles with the CREATEROLE attribute may create roles.
+--- app_rw CREATE DATABASE (denied)
+ERROR:  permission denied to create database
+command terminated with exit code 1
+--- app_rw DROP DATABASE (denied)
+ERROR:  must be owner of database club_events
+command terminated with exit code 1
+--- app_rw ALTER SYSTEM (denied)
+ERROR:  permission denied to set parameter "log_statement"
+command terminated with exit code 1
+--- app_rw wrong password (denied)
+psql: error: connection to server at "db-primary.ci-ayan-kassen-6280.internal" (10.202.20.65), port 5432 failed: FATAL:  password authentication failed for user "app_rw"
+command terminated with exit code 2
+--- TLS used by the app's own connections
+app_rw|t|TLSv1.3|TLS_AES_256_GCM_SHA384
+app_rw|t|TLSv1.3|TLS_AES_256_GCM_SHA384
+	
+[Success]

@@ -29,7 +29,7 @@ echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] h
 apt_update
 apt-get install -y postgresql-common
 sed -i 's/^#\?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
-apt-get install -y postgresql-$PGVER postgresql-client-$PGVER
+apt-get install -y postgresql-$PGVER postgresql-client-$PGVER postgresql-$PGVER-credcheck
 chown postgres:postgres /var/lib/postgresql
 
 for s in db/postgres_password db/admin_password db/app_rw_password db/app_ro_password db/replicator_password; do
@@ -47,8 +47,15 @@ cat > $PGCONF/conf.d/90-club.conf <<CONF
 listen_addresses = '*'
 ssl = on
 password_encryption = 'scram-sha-256'
-shared_preload_libraries = 'passwordcheck'
-passwordcheck.min_password_length = ${password_min_length}
+# credcheck enforces the variant policy server-side (PostgreSQL 17's
+# passwordcheck has a fixed 8-character minimum).
+shared_preload_libraries = 'credcheck'
+credcheck.password_min_length = ${password_min_length}
+credcheck.password_min_special = ${password_require_symbol ? 1 : 0}
+credcheck.password_min_digit = 1
+credcheck.password_min_upper = 1
+credcheck.password_min_lower = 1
+credcheck.password_contain_username = on
 wal_level = replica
 max_wal_senders = 5
 wal_keep_size = '1GB'

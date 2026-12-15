@@ -43,23 +43,25 @@ module "database" {
     aws          = aws
     aws.untagged = aws.untagged
   }
-  prefix                = local.prefix
-  region                = var.region
-  azs                   = var.azs
-  vpc_id                = module.network.vpc_id
-  subnet_ids            = module.network.db_subnet_ids
-  security_group_id     = module.security.db_sg_id
-  app_cidrs             = module.network.app_cidrs
-  db_cidrs              = module.network.db_cidrs
-  instance_type         = var.db_instance_type
-  data_volume_gb        = var.db_data_volume_gb
-  instance_profile_name = var.instance_profile_name
-  lab_role_name         = var.lab_role_name
-  param_path            = module.secrets.path
-  bucket_name           = module.storage.bucket_name
-  password_min_length   = var.password_min_length
-  backup_retention_days = var.backup_retention_days
-  log_retention_days    = local.log_retention_days
+  prefix                  = local.prefix
+  region                  = var.region
+  azs                     = var.azs
+  vpc_id                  = module.network.vpc_id
+  subnet_ids              = module.network.db_subnet_ids
+  security_group_id       = module.security.db_sg_id
+  app_cidrs               = module.network.app_cidrs
+  db_cidrs                = module.network.db_cidrs
+  instance_type           = var.db_instance_type
+  data_volume_gb          = var.db_data_volume_gb
+  instance_profile_name   = var.instance_profile_name
+  lab_role_name           = var.lab_role_name
+  db_primary_node         = var.db_primary_node
+  param_path              = module.secrets.path
+  bucket_name             = module.storage.bucket_name
+  password_min_length     = var.password_min_length
+  password_require_symbol = var.password_require_symbol
+  backup_retention_days   = var.backup_retention_days
+  log_retention_days      = local.log_retention_days
 
   # Parameters and the NAT route must exist before the VMs boot.
   depends_on = [module.secrets, module.network]

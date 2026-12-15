@@ -72,6 +72,10 @@ variable "password_min_length" {
   type = number
 }
 
+variable "password_require_symbol" {
+  type = bool
+}
+
 variable "backup_retention_days" {
   type = number
 }
@@ -162,17 +166,19 @@ resource "aws_instance" "pg" {
       param_path      = var.param_path
       cw_agent_config = local.cw_agent_config
     })
-    role                = each.key
-    node_name           = each.value.name
-    primary_host        = "db-primary.${local.dns_zone}"
-    bucket              = var.bucket_name
-    volume_serial       = replace(aws_ebs_volume.data[each.key].id, "-", "")
-    volume_id           = aws_ebs_volume.data[each.key].id
-    retention_days      = var.backup_retention_days
-    password_min_length = var.password_min_length
-    app_cidrs           = var.app_cidrs
-    db_cidrs            = var.db_cidrs
-    roles_sql           = file("${path.module}/roles.sql")
+    # The node named by db_primary_node boots as primary, the other clones it.
+    role                    = each.key == var.db_primary_node ? "primary" : "replica"
+    node_name               = each.value.name
+    primary_host            = "db-primary.${local.dns_zone}"
+    bucket                  = var.bucket_name
+    volume_serial           = replace(aws_ebs_volume.data[each.key].id, "-", "")
+    volume_id               = aws_ebs_volume.data[each.key].id
+    retention_days          = var.backup_retention_days
+    password_min_length     = var.password_min_length
+    password_require_symbol = var.password_require_symbol
+    app_cidrs               = var.app_cidrs
+    db_cidrs                = var.db_cidrs
+    roles_sql               = file("${path.module}/roles.sql")
   }))
 
   metadata_options {

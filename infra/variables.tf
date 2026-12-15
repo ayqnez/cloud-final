@@ -135,3 +135,13 @@ variable "alarm_email" {
   type        = string
   default     = ""
 }
+
+variable "db_primary_node" {
+  description = "Node serving as PostgreSQL primary (primary | replica). Flip it after scripts/db-failover.sh, then rebuild the old primary with -replace."
+  type        = string
+  default     = "primary"
+  validation {
+    condition     = contains(["primary", "replica"], var.db_primary_node)
+    error_message = "db_primary_node must be primary or replica."
+  }
+}

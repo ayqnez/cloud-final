@@ -1,8 +1,10 @@
 -- Least-privilege roles for Club events. Run once on the primary as postgres:
 --   psql -v admin_pw=... -v rw_pw=... -v ro_pw=... -v repl_pw=... -f roles.sql
--- passwordcheck (shared_preload_libraries) rejects any password shorter than
--- 14 characters or made only of letters, so weak passwords fail right here.
+-- credcheck (shared_preload_libraries) rejects any password shorter than 14
+-- characters, without a digit, upper- and lower-case letter, or containing
+-- the user name, so weak passwords fail right here.
 SET password_encryption = 'scram-sha-256';
+CREATE EXTENSION IF NOT EXISTS credcheck;
 
 CREATE ROLE admin      LOGIN PASSWORD :'admin_pw' CREATEROLE CREATEDB;
 CREATE ROLE app_rw     LOGIN PASSWORD :'rw_pw'    CONNECTION LIMIT 50;
