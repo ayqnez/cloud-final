@@ -88,17 +88,26 @@ resource "aws_instance" "nat" {
   iam_instance_profile        = var.instance_profile_name
   user_data_replace_on_change = true
 
+  # nftables masquerade; rules and forwarding survive the stop/start that
+  # Learner Lab does at the end of every session.
   user_data = <<-EOF
     #!/bin/bash
-    set -euo pipefail
-    dnf install -y iptables-services
+    set -euxo pipefail
     echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nat.conf
     sysctl -p /etc/sysctl.d/90-nat.conf
+    command -v nft || dnf install -y --setopt=install_weak_deps=False nftables
     IFACE=$(ip route show default | awk '{print $5}')
-    iptables -t nat -A POSTROUTING -o "$IFACE" -s ${var.vpc_cidr} -j MASQUERADE
-    iptables -F FORWARD
-    service iptables save
-    systemctl enable --now iptables
+    cat > /etc/sysconfig/nftables.conf <<NFT
+    table ip nat {
+      chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "$IFACE" ip saddr ${var.vpc_cidr} masquerade
+      }
+    }
+    NFT
+    systemctl enable nftables
+    systemctl restart nftables
+    nft list ruleset
   EOF
 
   metadata_options {

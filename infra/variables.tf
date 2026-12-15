@@ -100,8 +100,9 @@ variable "db_instance_type" {
 }
 
 variable "nat_instance_type" {
-  type    = string
-  default = "t3.nano"
+  description = "t3.nano (0.5 GB) runs out of memory during dnf; t3.micro is the smallest that works."
+  type        = string
+  default     = "t3.micro"
 }
 
 variable "db_data_volume_gb" {

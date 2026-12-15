@@ -19,3 +19,6 @@ data/
 # keys
 *.pem
 *.key
+# Terraform plan files contain generated secrets
+*.tfplan
+tfplan

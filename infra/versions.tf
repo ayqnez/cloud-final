@@ -39,3 +39,10 @@ provider "aws" {
     }
   }
 }
+
+# Learner Lab denies dlm:TagResource, so the snapshot policy is created with
+# a provider that adds no default tags.
+provider "aws" {
+  alias  = "untagged"
+  region = var.region
+}

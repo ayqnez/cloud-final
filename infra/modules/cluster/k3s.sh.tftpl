@@ -1,6 +1,6 @@
 #!/bin/bash
 # k3s node. kind = server | agent. Variant: k3s-fixed-3-nodes over two zones.
-set -euxo pipefail
+set -euo pipefail
 exec > >(tee -a /var/log/club-bootstrap.log) 2>&1
 
 ${common}

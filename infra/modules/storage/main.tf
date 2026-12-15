@@ -10,20 +10,25 @@ variable "backup_retention_days" {
 
 data "aws_caller_identity" "current" {}
 
-resource "aws_s3_bucket" "data" {
-  bucket        = "${var.prefix}-data-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true # course project: teardown must leave nothing behind
+# Learner Lab's service control policy denies s3:GetBucketObjectLockConfiguration,
+# which the aws_s3_bucket resource always reads, so the empty bucket itself is
+# created by scripts/bootstrap.sh (and removed by scripts/teardown.sh). Every
+# setting on it - versioning, encryption, lifecycle, public access block,
+# ownership and the TLS-only policy - is managed here. In a regular account
+# this would be a plain aws_s3_bucket resource (see ADR-005).
+data "aws_s3_bucket" "data" {
+  bucket = "${var.prefix}-data-${data.aws_caller_identity.current.account_id}"
 }
 
 resource "aws_s3_bucket_ownership_controls" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = data.aws_s3_bucket.data.id
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
 resource "aws_s3_bucket_public_access_block" "data" {
-  bucket                  = aws_s3_bucket.data.id
+  bucket                  = data.aws_s3_bucket.data.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -31,14 +36,14 @@ resource "aws_s3_bucket_public_access_block" "data" {
 }
 
 resource "aws_s3_bucket_versioning" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = data.aws_s3_bucket.data.id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = data.aws_s3_bucket.data.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "aws:kms" # AWS-managed key aws/s3
@@ -48,7 +53,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = data.aws_s3_bucket.data.id
 
   rule {
     id     = "backups-retention"
@@ -95,7 +100,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 
 # Reject any request that is not TLS.
 resource "aws_s3_bucket_policy" "tls_only" {
-  bucket     = aws_s3_bucket.data.id
+  bucket     = data.aws_s3_bucket.data.id
   depends_on = [aws_s3_bucket_public_access_block.data]
   policy = jsonencode({
     Version = "2012-10-17"
@@ -104,7 +109,7 @@ resource "aws_s3_bucket_policy" "tls_only" {
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:*"
-      Resource  = [aws_s3_bucket.data.arn, "${aws_s3_bucket.data.arn}/*"]
+      Resource  = [data.aws_s3_bucket.data.arn, "${data.aws_s3_bucket.data.arn}/*"]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
@@ -143,11 +148,11 @@ resource "aws_ecr_lifecycle_policy" "app" {
 }
 
 output "bucket_name" {
-  value = aws_s3_bucket.data.bucket
+  value = data.aws_s3_bucket.data.bucket
 }
 
 output "bucket_arn" {
-  value = aws_s3_bucket.data.arn
+  value = data.aws_s3_bucket.data.arn
 }
 
 output "ecr_repository_url" {

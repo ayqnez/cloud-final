@@ -1,7 +1,7 @@
 #!/bin/bash
 # PostgreSQL 17 node. role = primary | replica (decided at first boot only;
 # a promoted replica stays primary, see scripts/db-failover.sh).
-set -euxo pipefail
+set -euo pipefail
 exec > >(tee -a /var/log/club-bootstrap.log) 2>&1
 
 ${common}
@@ -124,11 +124,29 @@ if [ "$(q 'SELECT pg_is_in_recovery()')" = "f" ]; then
 fi
 MT
 sed -i "s|__PREFIX__|$PREFIX|g; s|__REGION__|$REGION|; s|__NODE__|${node_name}|" /usr/local/bin/pg-metrics.sh
-chmod 0750 /usr/local/bin/pg-backup.sh /usr/local/bin/pg-metrics.sh
+# ---- daily EBS snapshot of this node's data volume, kept ${retention_days} days ----
+cat > /usr/local/bin/pg-snapshot.sh <<'SN'
+#!/bin/bash
+set -euo pipefail
+VOL=__VOL__
+sudo -u postgres psql -qc 'CHECKPOINT' || true
+aws ec2 create-snapshot --region __REGION__ --volume-id "$VOL" --description "__PREFIX__ pgdata $(hostname) $(date -u +%FT%TZ)" \
+  --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Project,Value=__PREFIX__},{Key=Snapshot,Value=__PREFIX__-pgdata}]' \
+  --query SnapshotId --output text | logger -t pg-snapshot
+CUTOFF=$(date -u -d "-__DAYS__ days" +%Y-%m-%dT%H:%M:%S)
+for id in $(aws ec2 describe-snapshots --region __REGION__ --owner-ids self \
+    --filters Name=volume-id,Values="$VOL" Name=tag:Snapshot,Values=__PREFIX__-pgdata \
+    --query "Snapshots[?StartTime<'$CUTOFF'].SnapshotId" --output text); do
+  aws ec2 delete-snapshot --region __REGION__ --snapshot-id "$id" && logger -t pg-snapshot "deleted $id"
+done
+SN
+sed -i "s|__VOL__|${volume_id}|; s|__REGION__|$REGION|g; s|__PREFIX__|$PREFIX|g; s|__DAYS__|${retention_days}|" /usr/local/bin/pg-snapshot.sh
+chmod 0750 /usr/local/bin/pg-backup.sh /usr/local/bin/pg-metrics.sh /usr/local/bin/pg-snapshot.sh
 
 cat > /etc/cron.d/club-db <<'CRON'
 */15 * * * * root /usr/local/bin/pg-backup.sh
 * * * * * root /usr/local/bin/pg-metrics.sh >/dev/null 2>&1
+0 3 * * * root /usr/local/bin/pg-snapshot.sh
 CRON
 
 echo "postgres $ROLE ready"

@@ -1,3 +1,12 @@
+terraform {
+  required_providers {
+    aws = {
+      source                = "hashicorp/aws"
+      configuration_aliases = [aws.untagged]
+    }
+  }
+}
+
 # Self-hosted PostgreSQL 17: primary in azs[0], streaming replica in azs[1],
 # each with a separate encrypted gp3 data volume, private DNS names and daily
 # EBS snapshots kept for backup_retention_days.
@@ -67,6 +76,11 @@ variable "backup_retention_days" {
   type = number
 }
 
+variable "use_dlm" {
+  type    = bool
+  default = false
+}
+
 variable "log_retention_days" {
   type = number
 }
@@ -76,7 +90,8 @@ data "aws_ssm_parameter" "ubuntu" {
 }
 
 data "aws_iam_role" "lab" {
-  name = var.lab_role_name
+  count = var.use_dlm ? 1 : 0
+  name  = var.lab_role_name
 }
 
 locals {
@@ -146,6 +161,8 @@ resource "aws_instance" "pg" {
     primary_host        = "db-primary.${local.dns_zone}"
     bucket              = var.bucket_name
     volume_serial       = replace(aws_ebs_volume.data[each.key].id, "-", "")
+    volume_id           = aws_ebs_volume.data[each.key].id
+    retention_days      = var.backup_retention_days
     password_min_length = var.password_min_length
     app_cidrs           = var.app_cidrs
     db_cidrs            = var.db_cidrs
@@ -216,9 +233,13 @@ resource "aws_route53_record" "replica" {
 }
 
 # ---- daily snapshots of the data volumes, kept backup_retention_days ----
+# Learner Lab denies dlm:CreateLifecyclePolicy; there the DB nodes snapshot
+# their own data volume from cron (pg-snapshot.sh). Enable in a real account.
 resource "aws_dlm_lifecycle_policy" "pgdata" {
+  count              = var.use_dlm ? 1 : 0
+  provider           = aws.untagged
   description        = "${var.prefix} PostgreSQL data volume snapshots"
-  execution_role_arn = data.aws_iam_role.lab.arn
+  execution_role_arn = data.aws_iam_role.lab[0].arn
   state              = "ENABLED"
 
   policy_details {
@@ -238,9 +259,6 @@ resource "aws_dlm_lifecycle_policy" "pgdata" {
         count = var.backup_retention_days
       }
       copy_tags = true
-      tags_to_add = {
-        Project = var.prefix
-      }
     }
   }
 }

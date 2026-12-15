@@ -38,7 +38,11 @@ module "secrets" {
 }
 
 module "database" {
-  source                = "./modules/database"
+  source = "./modules/database"
+  providers = {
+    aws          = aws
+    aws.untagged = aws.untagged
+  }
   prefix                = local.prefix
   region                = var.region
   azs                   = var.azs

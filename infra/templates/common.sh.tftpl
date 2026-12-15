@@ -7,7 +7,7 @@ TOKEN=$(curl -sS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-me
 INSTANCE_ID=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
 
 # Wait for the NAT instance route before installing anything.
-for i in $(seq 60); do curl -sS -m 5 -o /dev/null https://aws.amazon.com && break; sleep 5; done
+for i in $(seq 180); do curl -sS -m 5 -o /dev/null https://aws.amazon.com && break; sleep 5; done
 
 apt-get update -y
 apt-get install -y curl unzip ca-certificates gnupg jq unattended-upgrades
