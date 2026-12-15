@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
-      - name: Tests (includes password policy: min 14, symbol optional)
+      - name: "Tests (includes password policy: min 14, symbol optional)"
         run: pytest -q
 
   secrets-scan:
