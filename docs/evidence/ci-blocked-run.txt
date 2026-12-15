@@ -1,0 +1,19 @@
+# CI blocking a bad change, 2026-12-15 UTC
+# PR #3 (branch demo/weaken-password-policy, commit 1cf23e3) lowers the default PASSWORD_MIN_LENGTH
+# in app/config.py from 14 (the variant) to 8. It was opened only to show the pipeline rejecting it,
+# and closed without merging.
+# Run #12: https://github.com/ayqnez/cloud-final/actions/runs/49607302592
+
+== Jobs (GitHub API)
+test           failure   failed step: "Tests (includes password policy: min 14, symbol optional)", exit code 1
+secrets-scan   success
+terraform      success
+image          skipped   (needs: test)
+deploy         skipped   (needs: image)
+rollback       skipped
+
+== The same test run locally on the branch
+FAILED tests/test_app.py::test_club_password_policy - assert 8 == 14
+1 failed, 11 passed
+
+# Result: the weaker policy never reached the image, the registry or the cluster.
