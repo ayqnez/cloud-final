@@ -1,0 +1,9 @@
+# CloudWatch Logs Insights: saved query ci-ayan-kassen-6280/trace-request-id, 2026-12-15 UTC
+# Request: POST /api/items through the ALB; the app returned the header X-Request-ID: 58338a8eac3142c4
+# Query (log group /ci-ayan-kassen-6280/app, last 30 min):
+#   fields @timestamp, @logStream, @message | filter @message like /58338a8eac3142c4/ | sort @timestamp asc | limit 100
+# Statistics: {"recordsMatched": 1.0, "recordsScanned": 124.0, "estimatedRecordsSkipped": 360.0, "bytesScanned": 33832.0, "estimatedBytesSkipped": 96547.0, "logGroupsScanned": 1.0, "resultCount": 1.0}
+
+2026-12-15 17:35:52.727 | i-056796fcb6fbfd935 | 2026-12-15T17:35:52.668755613Z stdout F {"ts": "2026-12-15T17:35:52.668+00:00", "level": "INFO", "logger": "campus", "msg": "request", "request_id": "58338a8eac3142c4", "method": "POST", "path": "/api/items", "status": 201, "duration_ms": 8.3}
+
+# The log stream is the instance id of the k3s node that served the request (here node-2, us-east-1b).
