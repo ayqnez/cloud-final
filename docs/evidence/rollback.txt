@@ -1,0 +1,21 @@
+# Rollback evidence 2026-12-17 UTC (recorded in the demo video)
+# 1. Bad release: kubectl set image app=broken-image:does-not-exist, annotated change-cause "bad release".
+#    The new pod stayed in ImagePullBackOff; maxUnavailable: 0 kept both old pods serving.
+# 2. Rollback from CI: Actions -> CI -> Run workflow with input rollback=true.
+#    A first attempt (run #22) failed in 11 s before reaching AWS: the repository secrets still held expired
+#    Learner Lab keys. After updating the three secrets, run #23 succeeded:
+#      https://github.com/ayqnez/cloud-final/actions/runs/49981677362
+#      job rollback 05:11:49 -> 05:12:12 UTC, SSM command "club-events ce48125" Success,
+#      running /usr/local/bin/club-deploy.sh --rollback (kubectl rollout undo + rollout status).
+# 3. State after the rollback, read on the k3s server:
+
+===== rollout history (k3s server)
+deployment.apps/club-events
+REVISION  CHANGE-CAUSE
+6         bad release
+7         deploy ce4812514e1010adf0c0914689777e74d230b539
+
+NAME                           READY   STATUS    RESTARTS   AGE   IP          NODE                         NOMINATED NODE   READINESS GATES
+club-events-545956f7bd-vj8t5   1/1     Running   0          87m   10.42.1.2   ci-ayan-kassen-6280-node-2   <none>           <none>
+club-events-545956f7bd-w6kqz   1/1     Running   0          31m   10.42.2.9   ci-ayan-kassen-6280-node-3   <none>           <none>
+975050036119.dkr.ecr.us-east-1.amazonaws.com/ci-ayan-kassen-6280/club-events:ce4812514e1010adf0c0914689777e74d230b539

@@ -4,7 +4,8 @@
 > run on a self-managed k3s cluster with a self-hosted PostgreSQL primary and
 > replica. Every claim links to evidence in [`docs/evidence/`](docs/evidence/README.md)
 > (raw command output, UTC times) or to the file that implements it.
-> Items marked **Pending** are recorded in the next Learner Lab session.
+> The live demo was recorded on 17 December 2026 on a fresh build; the
+> platform was torn down afterwards.
 
 ## 0. Cover
 
@@ -15,7 +16,7 @@
 | Track | AWS Learner Lab |
 | Region / zones | `us-east-1`, zones `us-east-1a`, `us-east-1b` |
 | Repository | https://github.com/ayqnez/cloud-final (public) |
-| Demo video (if torn down) | _Pending: recorded in the next lab session_ |
+| Demo video (if torn down) | [Demo video, about 8 min (Google Drive)](https://drive.google.com/drive/folders/16oR3PjH_NzSzHnO8U9mgXnWc3A1N7Tpc?usp=sharing) |
 | Submission date | 18 December 2026 (final exam day) |
 
 ## 1. Variant applied
@@ -147,7 +148,15 @@ pods, 1 on the DB VMs). Root volumes and the DB data volume are encrypted gp3.
 PostgreSQL runs as `postgres`, the app container as uid 10001 with a
 read-only root filesystem, no privilege escalation and all capabilities dropped.
 `unattended-upgrades` applies security patches; `PasswordAuthentication no` and
-`PermitRootLogin no` in sshd. _Pending: `ss -tulpn` output from a node and a DB VM._
+`PermitRootLogin no` in sshd.
+
+`systemctl status` and `ss -tulpn` on a node and on the DB primary
+([linux-hardening.txt](docs/evidence/linux-hardening.txt)) showed one gap:
+Ubuntu 24.04 socket-activates sshd, so port 22 was listening although no SG
+allows it. The startup template now runs `systemctl disable --now ssh.socket
+ssh.service`; after the fix the only listeners are k3s (6443 and 10250,
+node SG only), PostgreSQL 5432 (app and DB SGs only) and loopback services,
+verified again on a node rebuilt from the template.
 
 **Cluster** ([`cluster/main.tf`](infra/modules/cluster/main.tf)):
 `node-1` (k3s server, us-east-1a) and `node-2`, `node-3` (agents, us-east-1b),
@@ -181,8 +190,12 @@ stabilization 120 s. Under load it went 2 → 6 and back to 2
 with zero 5xx at the ALB; `kubectl rollout history` shows revision 3
 (fa47fa7) → 4 (6cb6297) ([ci-deploy.txt](docs/evidence/ci-deploy.txt)).
 Rollback is `club-deploy.sh --rollback` (`kubectl rollout undo` + status
-wait), run by the `rollback` CI job (`workflow_dispatch`). _Pending: rollback
-run recorded in the next lab session._
+wait), run by the `rollback` CI job (`workflow_dispatch`). Demonstrated on
+17 December ([rollback.txt](docs/evidence/rollback.txt), and in the video): a
+bad release with a non-existent image stayed in `ImagePullBackOff` while both
+old pods kept serving (`maxUnavailable: 0`); CI run #23 rolled it back through
+SSM in 23 s, and `rollout history` shows revision 6 `bad release` → 7, the
+previous image.
 
 **Zone failure drill** ([zone-failure.txt](docs/evidence/zone-failure.txt)):
 both us-east-1b nodes stopped for 7 minutes while a client called the API
@@ -238,7 +251,9 @@ Bucket `ci-ayan-kassen-6280-data-<account>` ([`storage/main.tf`](infra/modules/s
 - **Presigned URLs**: attachments are never public. `GET /api/items/1/attachment`
   answers 307 to a SigV4 URL with `X-Amz-Expires=300`; following it returns
   the file (200), and the bucket itself returns 403
-  ([rebuild-from-scratch.txt](docs/evidence/rebuild-from-scratch.txt)). SigV4
+  ([rebuild-from-scratch.txt](docs/evidence/rebuild-from-scratch.txt)). The
+  same URL fetched after 300 s returns 403 `Request has expired`
+  ([presigned-expiry.txt](docs/evidence/presigned-expiry.txt)). SigV4
   is required because the objects are KMS-encrypted ([`app/storage.py`](app/storage.py)).
 - **ECR**: `IMMUTABLE` tags, scan on push, lifecycle keeps 15 images.
 - **DB data disk**: separate encrypted 10 GB gp3 volume per DB VM, mounted by
@@ -381,7 +396,11 @@ ECR as `…/ci-ayan-kassen-6280/club-events:<git-sha>`; the repository has
   at `test`, `image` and `deploy` skipped
   ([ci-blocked-run.txt](docs/evidence/ci-blocked-run.txt),
   [screenshot](docs/evidence/screenshots/09-ci-blocked-pr.png)).
-- _Pending: rollback job run recorded in the next lab session._
+- Rollback from CI: run #23 (`workflow_dispatch`, input `rollback`), green,
+  `kubectl rollout undo` through SSM in 23 s
+  ([rollback.txt](docs/evidence/rollback.txt)). A first attempt failed before
+  reaching AWS because the repository secrets still held expired lab keys:
+  the lab-credential limitation described below.
 
 **CI authentication.** Learner Lab cannot create an OIDC provider or role, so
 the lab's temporary session credentials are stored as repository secrets and
@@ -403,6 +422,7 @@ stored keys.
 | Password policy | DB credcheck + app + CI test | Stock `passwordcheck` accepted 13 characters | HIGH | Fixed: credcheck; DB, app and CI all enforce 14 |
 | Network review | manual + reachability test | DB unreachable from public tier and internet | — | Pass ([evidence](docs/evidence/network-reachability.txt)) |
 | Network review | manual | Single NAT instance is a single point of egress failure | LOW | Accepted for budget (ADR-001) |
+| Host review | `ss -tulpn` on node and DB VM | sshd socket-activated on port 22 (unused, blocked by SGs) | LOW | Fixed: disabled in the startup template, verified on a rebuilt node ([evidence](docs/evidence/linux-hardening.txt)) |
 | Storage review | manual | Bucket private, BPA, TLS-only policy, SSE-KMS, presigned 5-min URLs | — | Pass |
 | IAM review | manual | `LabRole` far broader than needed; pods inherit node role via IMDS hop limit 2 | MEDIUM | Accepted (Learner Lab); least-privilege policies documented (§8) |
 | Bootstrap logs | manual | `set -x` would have printed secrets into CloudWatch | HIGH | Fixed before any secret was logged; logs checked |
@@ -449,7 +469,12 @@ alarms OK.
 API ([`screenshots/`](docs/evidence/screenshots/)): ALB requests and 5xx,
 latency p50/p95/p99, healthy/unhealthy targets, CPU and memory per VM,
 replication lag and streaming replicas, connections per DB node, app errors
-from logs. _Pending: pod-level widget (running pods, HPA replicas)._
+from logs, and pod-level widgets: ready pods, HPA replicas and pod restarts,
+published every minute from the k3s server by `club-pod-metrics` (installed by
+[`club-deploy.sh`](scripts/club-deploy.sh)). Under load the widget shows the
+HPA going 2 → 6 → 2
+([screenshot](docs/evidence/screenshots/10-pods-hpa-replicas.png),
+[restarts](docs/evidence/screenshots/11-pod-restarts.png)).
 
 **Alarms (12)**, all to one SNS topic:
 
@@ -528,6 +553,13 @@ instances, VPC, ALB, volumes, Elastic IPs, ECR repository, alarms, dashboards
 or SSM parameters with the prefix. Only the S3 bucket is kept, on purpose, to
 rebuild with data for the demo; `scripts/teardown.sh` deletes it after
 grading.
+
+On 17 December a Learner Lab reset wiped the account, bucket included. The
+demo build started from `scripts/bootstrap.sh` and an empty database (demo
+events were created through the API); `terraform apply` took 219 s in one pass.
+After the recording the platform was destroyed again (98 resources, 358 s;
+only the bootstrap bucket remains,
+[teardown-2026-12-17.txt](docs/evidence/teardown-2026-12-17.txt)).
 
 ## 14. Reflection
 

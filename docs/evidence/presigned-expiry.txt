@@ -1,0 +1,19 @@
+# Presigned URL expiry test 2026-12-17 (attachment of event 1, agenda.txt)
+# The URL is not stored here: its query string carries a temporary access key of the node role.
+
+== issued at 05:21:25 UTC via GET /api/items/1/attachment -> 307
+X-Amz-Date=20261217T052126Z
+X-Amz-Expires=300
+object: https://ci-ayan-kassen-6280-data-975050036119.s3.amazonaws.com/items/1/1c2f448a8ba74bccad6119cb7e6e3d1b
+
+== immediately after issue (05:21:25 UTC)
+HTTP 200, body: Agenda: 18:00 games, 20:00 pizza
+
+== 05:30:38 UTC, more than 300 s later
+<?xml version="1.0" encoding="UTF-8"?>
+<Error><Code>AccessDenied</Code><Message>Request has expired</Message>
+<X-Amz-Expires>300</X-Amz-Expires><Expires>2026-12-17T05:26:26Z</Expires><ServerTime>2026-12-17T05:30:39Z</ServerTime></Error>
+HTTP 403
+
+== direct, unsigned request to the same object
+HTTP 403

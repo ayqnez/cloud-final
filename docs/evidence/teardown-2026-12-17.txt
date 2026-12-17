@@ -1,0 +1,18 @@
+# Teardown after the demo recording, 2026-12-17 UTC
+== terraform destroy: started 05:38:30, finished 05:44:28 UTC
+Destroy complete! Resources: 98 destroyed.
+
+== account check 05:44:40 UTC (prefix ci-ayan-kassen-6280)
+instances not terminated: 0
+VPCs 10.202.0.0/16: 0
+load balancers: 0
+unattached volumes: 0
+elastic IPs: 0
+ECR repositories: 0
+alarms: 0
+dashboards: 0
+SSM parameters: 0
+S3 buckets: ci-ayan-kassen-6280-data-975050036119
+
+# Everything Terraform created is gone. The S3 bucket is created outside Terraform by scripts/bootstrap.sh
+# (state and backups) and stays until grading; scripts/teardown.sh deletes it.
