@@ -37,7 +37,9 @@ put_secret_file() ( # name owner; subshell keeps the umask local
 # Hardening: no password logins, no root login (there is no public SSH at all;
 # access is through SSM Session Manager, whose agent ships with Ubuntu).
 sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/; s/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
-systemctl reload ssh || true
+# Ubuntu 24.04 socket-activates sshd on port 22. Nothing may reach it (no SG
+# rule), but an unused listener is an open port: switch it off entirely.
+systemctl disable --now ssh.socket ssh.service || true
 systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
 
 # CloudWatch agent: memory/disk metrics and log shipping.

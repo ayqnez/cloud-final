@@ -289,6 +289,24 @@ resource "aws_cloudwatch_dashboard" "main" {
           query  = "SOURCE '/${var.prefix}/app' | parse @message /(?<json>\\{.*\\})/ | filter json like /\"status\": 5/ | stats count(*) by bin(1m)"
         }
       },
+      {
+        type = "metric", x = 0, y = 18, width = 12, height = 6
+        properties = {
+          title = "Pods: ready / HPA replicas", region = var.region, stat = "Maximum", period = 60
+          metrics = [
+            ["${var.prefix}/Kubernetes", "ReadyPods", "Deployment", "club-events"],
+            [".", "HpaReplicas", ".", "."],
+          ]
+          annotations = { horizontal = [{ label = "HPA max", value = 6 }, { label = "HPA min", value = 2 }] }
+        }
+      },
+      {
+        type = "metric", x = 12, y = 18, width = 12, height = 6
+        properties = {
+          title   = "Pod restarts (total)", region = var.region, stat = "Maximum", period = 60
+          metrics = [["${var.prefix}/Kubernetes", "PodRestarts", "Deployment", "club-events"]]
+        }
+      },
     ]
   })
 }

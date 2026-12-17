@@ -53,3 +53,21 @@ if ! kubectl -n "$NS" rollout status deployment/club-events --timeout=300s; then
   exit 1
 fi
 kubectl -n "$NS" get pods -o wide
+
+# Pod-level metrics for the dashboard (ready pods, HPA replicas, restarts),
+# published every minute from the k3s server. Installed on every deploy so a
+# rebuilt server gets it back.
+PREFIX=${PREFIX_PATH#/}
+cat > /usr/local/bin/club-pod-metrics <<EOF
+#!/bin/bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+PUT() { aws cloudwatch put-metric-data --region $AWS_DEFAULT_REGION --namespace "$PREFIX/Kubernetes" --dimensions Deployment=club-events "\$@"; }
+READY=\$(kubectl -n $NS get deployment club-events -o jsonpath='{.status.readyReplicas}')
+HPA=\$(kubectl -n $NS get hpa club-events -o jsonpath='{.status.currentReplicas}')
+RESTARTS=\$(kubectl -n $NS get pods -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{"\n"}{end}' | awk '{s+=\$1} END {print s+0}')
+PUT --metric-name ReadyPods --value "\${READY:-0}"
+PUT --metric-name HpaReplicas --value "\${HPA:-0}"
+PUT --metric-name PodRestarts --value "\$RESTARTS"
+EOF
+chmod 0750 /usr/local/bin/club-pod-metrics
+echo "* * * * * root /usr/local/bin/club-pod-metrics >/dev/null 2>&1" > /etc/cron.d/club-pod-metrics

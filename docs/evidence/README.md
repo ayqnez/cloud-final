@@ -1,4 +1,4 @@
-# Drill evidence (AWS Learner Lab, us-east-1, 15 December 2026)
+# Drill evidence (AWS Learner Lab, us-east-1, 15 and 17 December 2026)
 
 Raw command output captured during the drills. Times are UTC. No secrets:
 passwords never leave SSM Parameter Store, and the only literal passwords
@@ -21,3 +21,8 @@ below are throw-away test values for roles that are dropped straight away.
 | [ci-blocked-run.txt](ci-blocked-run.txt) | PR that lowers the password minimum from 14 to 8 | CI run #12 red at the password-policy test; image and deploy skipped; PR closed unmerged; screenshot [09-ci-blocked-pr.png](screenshots/09-ci-blocked-pr.png) |
 | [ci-deploy.txt](ci-deploy.txt) | First GitHub Actions deploy: build, scan, push to ECR, SSM rollout | Run #11 green in 2m25s; version 6cb6297 live; no 5xx at the ALB during the rollout |
 | [db-failover.txt](db-failover.txt) | Primary hard-stopped under continuous writes, replica promoted with `scripts/db-failover.sh`, old primary rebuilt as replica | Writes back after 139 s including 60 s detection (RTO 1 h); 0 of 48 acknowledged writes lost (RPO 15 min); streaming replication restored |
+| [linux-hardening.txt](linux-hardening.txt) | 17 Dec: `systemctl status`, `ss -tulpn`, sshd state and service users on node-1 and the DB primary, before and after a fix, then on a node rebuilt from the template | Found sshd socket-activated on port 22; disabled in the startup template; afterwards only k3s, PostgreSQL and loopback listeners; PostgreSQL runs as `postgres` |
+| [rollback.txt](rollback.txt) | 17 Dec: bad release (non-existent image), then rollback from the CI `rollback` job | Old pods kept serving during `ImagePullBackOff`; CI run #23 rolled back through SSM in 23 s; history shows revision 6 `bad release` → 7 |
+| [presigned-expiry.txt](presigned-expiry.txt) | 17 Dec: the same presigned attachment URL fetched at once and after 5 minutes | 200 at once; 403 `Request has expired` after 300 s; unsigned access 403 |
+| [screenshots/10-pods-hpa-replicas.png](screenshots/10-pods-hpa-replicas.png), [11-pod-restarts.png](screenshots/11-pod-restarts.png) | 17 Dec: new pod-level dashboard widgets during a 3-minute load | Ready pods and HPA replicas 2 → 6 → 2; no pod restarts |
+| [teardown-2026-12-17.txt](teardown-2026-12-17.txt) | 17 Dec: `terraform destroy` after the demo recording and an account check | 98 resources destroyed in 358 s, then the bootstrap S3 bucket deleted; nothing left with the prefix |
