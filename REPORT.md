@@ -557,9 +557,10 @@ grading.
 On 17 December a Learner Lab reset wiped the account, bucket included. The
 demo build started from `scripts/bootstrap.sh` and an empty database (demo
 events were created through the API); `terraform apply` took 219 s in one pass.
-After the recording the platform was destroyed again (98 resources, 358 s;
-only the bootstrap bucket remains,
-[teardown-2026-12-17.txt](docs/evidence/teardown-2026-12-17.txt)).
+After the recording the platform was destroyed again (98 resources, 358 s)
+and the bootstrap bucket was emptied (all versions) and deleted; nothing with
+the prefix is left in the account
+([teardown-2026-12-17.txt](docs/evidence/teardown-2026-12-17.txt)).
 
 ## 14. Reflection
 

@@ -14,5 +14,11 @@ dashboards: 0
 SSM parameters: 0
 S3 buckets: ci-ayan-kassen-6280-data-975050036119
 
-# Everything Terraform created is gone. The S3 bucket is created outside Terraform by scripts/bootstrap.sh
-# (state and backups) and stays until grading; scripts/teardown.sh deletes it.
+# Everything Terraform created is gone. The bucket above is created outside Terraform by scripts/bootstrap.sh.
+
+== bucket deleted 05:53 UTC: 13 object versions and delete markers removed, then delete-bucket
+S3 buckets with the prefix: 0
+volumes with the prefix tag: 0
+instances not terminated: 0
+(The resource tagging API still listed terminated instances, volumes and security groups for a while;
+ describe calls for each of them return NotFound.)
